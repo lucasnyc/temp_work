@@ -6,7 +6,7 @@ import { Tokenizer } from '../tokenizer'
 import { Parser } from '../parser'
 import { Resolver } from '../resolver'
 import { StmtNS } from '../ast-types'
-import { preprocessFileImports } from '../modules/preprocessor/index'
+import { preprocessFileImports } from '../modules/preprocessor'
 import { createProgramEnvironment, pushEnvironment } from '../cse-machine/py_environment'
 
 type Stmt = StmtNS.Stmt
@@ -50,11 +50,20 @@ export async function PyRunInContext(
 
   const entrypointFilePath = 'main.py';
 
+  // Ensure loadTabs is enabled so module tabs are loaded for rendering
+  const preprocessOptions: IOptions = {
+    ...options as IOptions,
+    importOptions: {
+      ...(options.importOptions || {}),
+      loadTabs: true
+    }
+  };
+  
   const preprocessResult = await preprocessFileImports(
     ast,
     entrypointFilePath,
     context,
-    options as IOptions
+    preprocessOptions
   );
 
   if (!preprocessResult.ok) {
