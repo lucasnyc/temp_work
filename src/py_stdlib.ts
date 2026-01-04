@@ -33,92 +33,72 @@ export function toPythonFloat(num: number): string {
 }
 
 export function toPythonString(obj: Value): string {
-  console.log('--- toPythonString START ---');
-  console.log('Received obj:', obj);
-  try {
-    console.log('obj constructor name:', obj?.constructor?.name);
-    console.log('Is obj a JSValue?', isJSValue(obj));
-    if (obj && typeof obj === 'object') {
-      console.log('obj keys:', Object.keys(obj));
-      if (isJSValue(obj)) {
-        console.log('JSValue.value:', obj.value);
-        console.log('JSValue.value.constructor.name:', obj?.value?.constructor?.name);
+  // Handle null/undefined early
+  if (!obj) {
+    return 'None'
+  }
+  
+  if (typeof obj === 'object' && typeof (obj as any).toReplString === 'function') {
+    return (obj as any).toReplString();
+  }
+  
+  if (isJSValue(obj)) {
+    const innerValue = obj.value;
+    
+    if (innerValue && typeof innerValue.toReplString === 'function') {
+      return innerValue.toReplString();
+    }
+    
+    if (obj.isFunction) {
+      return `<function ${obj.name}>`;
+    }
+    
+    if (typeof innerValue === 'object' && innerValue !== null) {
+      const constructorName = innerValue.constructor?.name;
+      if (constructorName && constructorName !== 'Object') {
+        return `<${constructorName}>`;
       }
     }
-  } catch (e) {
-    console.log('Error during initial logging:', e);
-  }
-
-
-  if (isJSValue(obj)) {
-    console.log('Branch: isJSValue');
-    if (obj.value && typeof obj.value.toReplString === 'function') {
-      console.log('Branch: isJSValue -> has toReplString');
-      const result = obj.value.toReplString();
-      console.log('Result:', result);
-      console.log('--- toPythonString END ---');
-      return result;
-    } else if (obj.isFunction) {
-      console.log('Branch: isJSValue -> isFunction');
-      const result = `<function ${obj.name}>`;
-      console.log('Result:', result);
-      console.log('--- toPythonString END ---');
-      return result;
-    } else {
-      console.log('Branch: isJSValue -> fallback else');
-      const result = obj.toString();
-      console.log('Result:', result);
-      console.log('--- toPythonString END ---');
-      return result;
-    }
+    
+    return obj.toString();
   }
 
   let ret: any
-  if (!obj) {
-    console.log('Branch: !obj');
-    console.log('--- toPythonString END ---');
-    return 'None'
-  }
+  
   if ((obj as Value).type === 'bigint' || (obj as Value).type === 'complex') {
-    console.log('Branch: bigint or complex');
     ret = (obj as Value).value.toString()
   } else if ((obj as Value).type === 'number') {
-    console.log('Branch: number');
     ret = toPythonFloat((obj as Value).value)
   } else if ((obj as Value).type === 'bool') {
-    console.log('Branch: bool');
-    if ((obj as Value).value === true) {
-      console.log('--- toPythonString END ---');
-      return 'True'
-    } else {
-      console.log('--- toPythonString END ---');
-      return 'False'
-    }
+    return (obj as Value).value === true ? 'True' : 'False'
   } else if ((obj as Value).type === 'error') {
-    console.log('Branch: error');
     return (obj as Value).message
   } else if (obj instanceof PyClosure) {
-    console.log('Branch: PyClosure');
     if (obj.node) {
       const funcName = (obj.node as any).name?.lexeme || '(anonymous)'
-      const result = `<function ${funcName}>`;
-      console.log('Result:', result);
-      console.log('--- toPythonString END ---');
-      return result;
+      return `<function ${funcName}>`;
     }
-  } else if ((obj as Value).value === undefined) {
-    console.log('Branch: value is undefined');
+    return '<function (anonymous)>'
+  } else if ((obj as Value).type === 'result') {
+    const resultValue = (obj as any).value;
+    if (resultValue && typeof resultValue.toReplString === 'function') {
+      return resultValue.toReplString();
+    }
+    if (typeof resultValue === 'object' && resultValue !== null) {
+      const constructorName = resultValue.constructor?.name;
+      if (constructorName && constructorName !== 'Object') {
+        return `<${constructorName}>`;
+      }
+    }
+    return String(resultValue);
+  } else if ((obj as Value).value === undefined || (obj as Value).type === 'undefined') {
     ret = 'None'
   } else if ((obj as Value).type === 'string') {
-    console.log('Branch: string');
     ret = (obj as Value).value.toString()
+  } else {
+    ret = String(obj)
   }
-   else {
-    console.log('Branch: final else');
-    ret = obj.toString()
-  }
-  console.log('Final return:', ret);
-  console.log('--- toPythonString END ---');
+  
   return ret
 }
 

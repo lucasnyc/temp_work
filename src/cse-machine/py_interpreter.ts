@@ -73,21 +73,31 @@ export function PyCSEResultPromise(context: PyContext, value: Value): Promise<Re
       resolve({ status: 'finished', context, value, representation })
     } else {
       let resultValue: Value;
+      let stringRepresentation: string;
+      
       if (isJSValue(value)) {
         const unwrapped = value.value;
-        const valueForRepl = {
-          ...unwrapped,
-          toReplString: () => toPythonString(value)
-        };
-        resultValue = {
-          type: 'result',
-          value: valueForRepl
-        };
+        
+        // Check if the unwrapped value has its own toReplString (e.g., Rune )
+        if (unwrapped && typeof unwrapped.toReplString === 'function') {
+          stringRepresentation = unwrapped.toReplString();
+          resultValue = {
+            type: 'result',
+            value: unwrapped  // Pass the raw object for frontend rendering
+          };
+        } else {
+          // Fallback for values without toReplString
+          stringRepresentation = toPythonString(value);
+          resultValue = {
+            type: 'result',
+            value: unwrapped
+          };
+        }
       } else {
-        resultValue = value
+        resultValue = value;
+        stringRepresentation = toPythonString(value);
       }
 
-      const stringRepresentation = toPythonString(value);
       const representation = new Representation(stringRepresentation);
       resolve({
         status: 'finished',
@@ -121,7 +131,7 @@ export function PyEvaluate(
   source = code
   try {
     // TODO: is undefined variables check necessary for Python?
--   // checkProgramForUndefinedVariables(program, context)
+    // checkProgramForUndefinedVariables(program, context)
     context.runtime.isRunning = true
     context.control = new PyControl(program)
     context.stash = new Stash()
@@ -579,7 +589,7 @@ const pyCmdEvaluators: { [type: string]: CmdEvaluator } = {
       }
     } else if (isJSValue(callable)) {
         const marshalledArgs = args.map(arg => marshalToJs(arg, context))
-        const result = callable.value.apply(null, [context, ...marshalledArgs])
+        const result = callable.value.apply(null, marshalledArgs)
         const wrappedResult = new JSValue(result)
         stash.push(wrappedResult)
     } else if (typeof callable === 'function') {
